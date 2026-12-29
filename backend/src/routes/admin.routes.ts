@@ -34,6 +34,8 @@ import {
   listOnecUsers, createOnecUser, updateOnecUser, deleteOnecUser,
 } from '../controllers/admin/admin-exchange.controller';
 
+import { readOrder, saveOrder } from '../controllers/admin/catalog-order.controller';
+
 const router = Router();
 
 // Все админские эндпоинты требуют авторизации + роль ADMIN
@@ -45,6 +47,8 @@ router.get('/stats', getStats);
 // Товары
 router.get('/brands', listBrands);
 router.post('/brands', createBrand);
+router.get('/catalog-order', readOrder);
+router.put('/catalog-order', saveOrder);
 router.get('/products', listProducts);
 router.get('/products/:id', getAdminProduct);
 const productImage = multer({ storage: multer.memoryStorage(), limits: { fileSize: env.upload.maxFileSize, files: 1, fields: 1 } });

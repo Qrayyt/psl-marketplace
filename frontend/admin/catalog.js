@@ -54,13 +54,127 @@
     searchTimer = setTimeout(loadList, delay);
   }
 
+  const orderEndpoint = '/api/admin/catalog-order';
+  function editOrder(){
+    const dialog = document.createElement('dialog');
+    dialog.className = 'catalog-order';
+    dialog.setAttribute('aria-labelledby', 'order-title');
+    dialog.innerHTML = `
+      <div class="order-head"><h2 id="order-title">Порядок на главной</h2>
+        <button type="button" class="white-button" data-dismiss>Закрыть</button></div>
+      <p>Все активные товары. Измените номер позиции или используйте стрелки.</p>
+      <div class="order-actions">
+        <button class="white-button" data-group>По брендам</button>
+        <button class="white-button" data-undo>Отменить правки</button>
+      </div>
+      <ol aria-label="Позиции в каталоге"></ol>
+      <div class="order-actions"><span role="status"></span>
+        <button class="white-button" data-reload hidden>Загрузить заново</button>
+        <button class="black-button" data-save>Сохранить</button>
+      </div>`;
+    document.body.append(dialog);
+    const get = selector => dialog.querySelector(selector);
+    const list = get('ol'), status = get('[role=status]'), save = get('[data-save]');
+    const group = get('[data-group]'), undo = get('[data-undo]'), retry = get('[data-reload]');
+    let initial = [], rows = [], pending = false;
+    const ids = items => items.map(p => p.id);
+    const changed = () => rows.some((p,i) => p.id !== initial[i].id);
+
+    function controls(message){
+      save.disabled = pending || !changed() || !retry.hidden;
+      undo.disabled = pending || !changed();
+      group.disabled = pending || rows.length < 2;
+      list.inert = pending;
+      status.textContent = message || (changed() ? 'Есть несохранённые изменения' : 'Товаров в каталоге — ' + rows.length);
+    }
+    function render(message){
+      list.innerHTML = rows.map((p,i) => `<li data-index="${i}">
+        <input type="number" min="1" max="${rows.length}" value="${i+1}" inputmode="numeric" aria-label="Позиция ${escape(p.name)}">
+        <span>${escape(p.name)}</span>
+        <button type="button" data-step="-1" aria-label="Выше — ${escape(p.name)}" ${i===0?'disabled':''}>↑</button>
+        <button type="button" data-step="1" aria-label="Ниже — ${escape(p.name)}" ${i===rows.length-1?'disabled':''}>↓</button>
+      </li>`).join('');
+      controls(message);
+    }
+    async function load(){
+      pending = true;
+      retry.hidden = true;
+      controls('Загружаем товары…');
+      try {
+        const {data} = await request(orderEndpoint);
+        initial = data;
+        rows = data.slice();
+        pending = false;
+        render();
+      } catch(error) {
+        pending = false;
+        retry.hidden = false;
+        controls(error.message);
+      }
+    }
+    function move(control,to){
+      const from = Number(control.closest('li').dataset.index);
+      if (pending || to === from) return;
+      if (!Number.isInteger(to) || to < 0 || to >= rows.length) {
+        control.value = from + 1;
+        controls('Укажите позицию от 1 до ' + rows.length);
+        return;
+      }
+      rows.splice(to,0,rows.splice(from,1)[0]);
+      render();
+      const row = list.children[to];
+      const focus = control.dataset.step ? row.querySelector('[data-step="'+control.dataset.step+'"]:enabled') : null;
+      (focus || row.querySelector('input')).focus({preventScroll:true});
+      row.scrollIntoView({block:'nearest'});
+    }
+    list.onclick = e => {
+      const button = e.target.closest('[data-step]');
+      if (button) move(button, Number(button.closest('li').dataset.index) + Number(button.dataset.step));
+    };
+    list.onchange = e => { if (e.target.matches('input')) move(e.target, e.target.valueAsNumber - 1); };
+    list.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); };
+    group.onclick = () => {
+      const brands = ['FIXTILE','WIRON','SILFLEX','DOLOTEX','HILTEX','MATRIX'];
+      function rank(p){
+        const brand = p.name.startsWith('MATRIX ') ? 'MATRIX' : (p.brand || '').trim().toUpperCase();
+        const i = brands.indexOf(brand);
+        return i >= 0 ? i : brand ? brands.length : brands.length + 1;
+      }
+      rows.sort((a,b) => rank(a)-rank(b) || (a.brand || '').localeCompare(b.brand || '', 'ru'));
+      render();
+      list.scrollTop = 0;
+    };
+    undo.onclick = () => { rows = initial.slice(); render(); };
+    retry.onclick = load;
+    save.onclick = async () => {
+      pending = true;
+      controls('Сохраняем…');
+      try {
+        await request(orderEndpoint, {method:'PUT', body:JSON.stringify({previous:ids(initial), ordered:ids(rows)})});
+        initial = rows.slice();
+        pending = false;
+        controls('Порядок сохранён');
+      } catch(error) {
+        pending = false;
+        retry.hidden = error.status !== 409;
+        controls(error.message);
+      }
+    };
+    dialog.onclose = () => dialog.remove();
+    dialog.oncancel = e => { if (pending && rows.length) e.preventDefault(); };
+    get('[data-dismiss]').onclick = () => { if (!pending || !rows.length) dialog.close(); };
+    dialog.showModal();
+    load();
+  }
+
   function catalog(query){
     if (query !== search && document.querySelector('[data-catalog-filters]')) updateUrl({page: 1});
     search = query;
     const {name, brand} = filters();
     scheduleList(180);
     setTimeout(loadBrands, 0);
-    return `<form class="catalog-filters" data-catalog-filters role="search" aria-label="Фильтры материалов">
+    return `<button type="button" class="white-button catalog-order-open" data-edit-order>Порядок на главной</button>
+    <form class="catalog-filters" data-catalog-filters role="search" aria-label="Фильтры материалов">
       <label class="field">Название товара<input type="search" name="name" value="${escape(name)}" maxlength="200" placeholder="Например, GS9"></label>
       <label class="field">Бренд<select name="brand" disabled>
         <option value="">Все бренды</option>${brand ? `<option selected value="${escape(brand)}">${escape(brand)}</option>` : ''}
@@ -196,6 +310,7 @@
   document.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
+    if (button.hasAttribute('data-edit-order')) editOrder();
     if (button.dataset.catalogPage) {
       const root = button.closest('[data-server-catalog]');
       if (root.getAttribute('aria-busy') === 'true') return;

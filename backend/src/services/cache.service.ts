@@ -2,7 +2,12 @@ import { redis } from '../config/redis';
 import { prisma } from '../config/db';
 import { serializeProducts } from '../utils/serializers';
 
-const PRODUCTS_ALL_KEY = 'cache:products:all:v2';
+// PostgreSQL sorts NULL last, so unranked products follow the edited list.
+export const catalogOrder = [
+  { catalogPosition: 'asc' }, { brand: 'asc' }, { name: 'asc' }, { id: 'asc' },
+] satisfies import('@prisma/client').Prisma.ProductOrderByWithRelationInput[];
+
+const PRODUCTS_ALL_KEY = 'cache:products:all:v3';
 const PRODUCTS_TTL = 300; // 5 минут
 
 // Получить все товары (с кэшем)
@@ -14,7 +19,7 @@ export async function getCachedAllProducts(): Promise<unknown[]> {
 
   const products = await prisma.product.findMany({
     where: { isActive: true },
-    orderBy: { createdAt: 'asc' },
+    orderBy: catalogOrder,
   });
 
   const serialized = serializeProducts(products);

@@ -95,6 +95,7 @@ model Product {
   imageUrls    String[] @default([]) @map("image_urls")
   brand        String?
   catalogSlug  String?  @unique @map("catalog_slug")
+  catalogPosition Int? @map("catalog_position")
   sourceUrl    String?  @map("source_url")
   logoOnly     Boolean  @default(false) @map("logo_only")
   sku          String?  @map("sku")

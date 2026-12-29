@@ -5,7 +5,7 @@
   const all = () => Array.isArray(window.PRODUCTS) ? window.PRODUCTS : [];
   const money = new Intl.NumberFormat('ru-RU', {style:'currency',currency:'RUB',maximumFractionDigits:2});
   const floorPrompt = 'Покажи схему слоёв промышленного пола';
-  const comparePrompt = 'Сравни MATRIX HEX и MATRIX Квадрат';
+  const comparePrompt = 'Сравни MATRIX HEX и MATRIX RECT';
   const searchPrompts = ['Покажи защитные покрытия', 'Покажи промышленную плитку'];
   const stop = new Set('покажи материалы материал найти нужен нужна подбери хочу мне для про что как это такое расскажи товар сравни сравнить или'.split(' '));
 
@@ -45,7 +45,7 @@
       if (product) found = [product];
     }
     if (floor) {
-      const ids = ['matrix-hex','fixtile-se','dolotex-gls100'].filter(id => all().some(p => p.id === id || p.catalogSlug === id));
+      const ids = ['matrix-hex','fixtile-se','fixtile-gls100'].filter(id => all().some(p => p.id === id || p.catalogSlug === id));
       return {
         text: '### Пример слоёв плиточного пола\n\n1. Промышленная плитка\n2. Клеевой слой\n3. Грунтовка\n4. Бетонное основание\n\n> Схема условная. Совместимость, расход и толщины нужно сверить по техкартам и подтвердить у специалиста PSL.',
         blocks: ids.length === 3 ? [{type:'floor',ids}] : [],

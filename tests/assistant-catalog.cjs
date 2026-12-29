@@ -6,9 +6,9 @@ for(const file of ['data.js','assistant-catalog.js','assistant-format.js'])vm.ru
 const {reply}=context.window.PSLChatCatalog;
 let r=reply('Покажи материалы для защиты бетона');
 assert(r.blocks[0].ids.includes('wiron'));
-r=reply('Сравни плитку MATRIX HEX и MATRIX Квадрат');
+r=reply('Сравни плитку MATRIX HEX и MATRIX RECT');
 assert.equal(r.blocks[0].type,'comparison');
-assert.deepEqual(Array.from(r.blocks[0].ids),['matrix-hex','matrix-square']);
+assert.deepEqual(Array.from(r.blocks[0].ids),['matrix-rectangle','matrix-hex']);
 r=reply('Сравни FIXTILE SE и FIXTILE ELS700');
 assert.deepEqual(Array.from(r.blocks[0].ids),['fixtile-els700','fixtile-se']);
 r=reply('Покажи схему слоёв промышленного пола');
