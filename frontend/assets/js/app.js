@@ -113,6 +113,7 @@
 
   let catalogBrand = 'all';
   function brandOf(p){
+    if (p.name.startsWith('MATRIX ')) return 'MATRIX';
     return p.brand || ['WIRON','FIXTILE','SILFLEX','DOLOTEX'].find(b => p.name.toUpperCase().includes(b)) || (p.name.toUpperCase().includes('MATRIX') ? 'FIXTILE' : 'PSL');
   }
   function renderProducts(){
@@ -133,6 +134,7 @@
       if(!bv) return -1;
       return sort === 'price-asc' ? av-bv : bv-av;
     });
+    if(sort === 'brand') list.sort((a,b) => brandOf(a).localeCompare(brandOf(b),'ru'));
     if(sort === 'name') list.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
     document.querySelectorAll('[data-mobile-meta]').forEach(el => {
       const n=list.length, mod=n%100;

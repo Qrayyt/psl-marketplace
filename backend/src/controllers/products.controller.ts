@@ -4,7 +4,7 @@ import { prisma } from '../config/db';
 import { successResponse, paginatedResponse } from '../utils/apiResponse';
 import { AppError } from '../utils/AppError';
 import { serializeProduct, serializeProducts } from '../utils/serializers';
-import { getCachedAllProducts } from '../services/cache.service';
+import { catalogOrder, getCachedAllProducts } from '../services/cache.service';
 import { calculateProductDiscount } from '../services/discount.service';
 
 const listQuerySchema = z.object({
@@ -43,7 +43,7 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       ];
     }
 
-    let orderBy: Record<string, string> = { createdAt: 'desc' };
+    let orderBy: import('@prisma/client').Prisma.ProductOrderByWithRelationInput | typeof catalogOrder = catalogOrder;
     switch (sort) {
       case 'price_asc': orderBy = { price: 'asc' }; break;
       case 'price_desc': orderBy = { price: 'desc' }; break;

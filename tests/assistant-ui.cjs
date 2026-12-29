@@ -13,7 +13,7 @@ const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  if(width<761){const nav=await page.locator('.psl-site-nav').boundingBox(),composer=await page.locator('.composer').boundingBox();assert(composer.y+composer.height<=nav.y,JSON.stringify({nav,composer}));assert.equal(await page.locator('.psl-nav-guardex').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(23, 23, 23)');}
 
- await page.locator('#message').fill('Сравни плитку MATRIX HEX и MATRIX Квадрат');await page.locator('.send').click();await page.locator('.compare-table').waitFor();
+ await page.locator('#message').fill('Сравни плитку MATRIX HEX и MATRIX RECT');await page.locator('.send').click();await page.locator('.compare-table').waitFor();
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.locator('#message').fill('Покажи схему слоёв промышленного пола');await page.locator('.send').click();await page.locator('.floor-visual svg').waitFor();
  assert(await page.locator('.floor-visual svg a').count()===3);

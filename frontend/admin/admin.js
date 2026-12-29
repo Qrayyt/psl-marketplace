@@ -41,6 +41,11 @@
       });
     });
     document.querySelector('[data-logout]').addEventListener('click', function() {
+      const refreshToken = sessionStorage.getItem('psl_refresh_token') || localStorage.getItem('psl_refresh_token');
+      if (refreshToken) fetch(API + '/auth/logout', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({refreshToken}), keepalive:true
+      }).catch(() => {});
       token = null;
       ['psl_access_token','psl_refresh_token','psl_user'].forEach(function(key){sessionStorage.removeItem(key);});
       localStorage.removeItem('psl_access_token');

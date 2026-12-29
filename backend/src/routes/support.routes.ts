@@ -124,15 +124,19 @@ router.put('/staff/team', run(async (req, res) => {
   const { email, role } = z.object({
     email: z.string().trim().email().max(254), role: z.enum(['USER', 'MANAGER']),
   }).parse(req.body);
-  const target = await prisma.user.findFirst({
+  const candidates = await prisma.user.findMany({
+    take: 2,
     where: { email: { equals: email, mode: 'insensitive' } },
     select: { id: true, role: true },
   });
+  if (candidates.length > 1) throw new AppError('Уточните аккаунт в разделе «Пользователи».', 409);
+  const target = candidates[0];
   if (!target) throw new AppError('Сначала сотрудник должен зарегистрироваться на сайте', 404);
   if (target.role === 'ADMIN') throw new AppError('Роль администратора здесь не меняется', 409);
   const user = await prisma.$transaction(async tx => {
     const changed = await tx.user.updateMany({
-      where: { id: target.id, role: { in: ['USER', 'MANAGER'] } }, data: { role },
+      where: { id: target.id, role: target.role },
+      data: { role, ...(role !== target.role ? { sessionVersion: { increment: 1 } } : {}) },
     });
     if (!changed.count) throw new AppError('Роль аккаунта изменилась. Обновите список.', 409);
     if (role === 'USER') await tx.supportCase.updateMany({

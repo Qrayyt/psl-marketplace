@@ -23,8 +23,8 @@ export async function enqueueEmail(data: EmailJobData): Promise<void> {
   await emailQueue.add('send', data, {
     attempts: 3,
     backoff: { type: 'exponential', delay: 5000 },
-    removeOnComplete: 100,
-    removeOnFail: 200,
+    removeOnComplete: data.type === "reset-password" ? true : 100,
+    removeOnFail: data.type === "reset-password" ? true : 200,
   });
 }
 

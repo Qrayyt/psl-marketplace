@@ -1,154 +1,436 @@
-(function(){
+(function () {
   'use strict';
-  const API=window.PSL_API,main=document.querySelector('#admin-content'),dialog=document.querySelector('.admin-dialog');
-  const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',cart:'<path d="M2 3h3l3 13h11l3-10H6"/><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/>',box:'<path d="m12 2 10 5-10 5L2 7zM2 7v11l10 5 10-5V7M12 12v11"/>',user:'<circle cx="12" cy="7" r="4"/><path d="M4 22v-2a8 8 0 0 1 16 0v2"/>',users:'<circle cx="9" cy="7" r="4"/><path d="M2 22v-3a7 7 0 0 1 14 0v3M16 3a4 4 0 0 1 0 8M19 15a6 6 0 0 1 3 5v2"/>',image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1"/><path d="m3 17 6-6 4 4 3-3 5 5"/>',settings:'<path d="m10 2-.6 3-2 .9L5 4.5 2.5 8l2 2v4l-2 2L5 19.5 7.4 18l2 .9L10 22h4l.6-3.1 2-.9 2.4 1.5 2.5-3.5-2-2v-4l2-2L19 4.5 16.6 6l-2-.9L14 2z"/><circle cx="12" cy="12" r="3"/>',search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',bell:'<path d="M5 10a7 7 0 0 1 14 0c0 8 3 8 3 8H2s3 0 3-8M9 21h6"/>',chevron:'<path d="m5 9 7 7 7-7"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 11h18M7 15h2M15 15h2M7 18h2"/>',money:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 10c0 4 16 4 16 0M4 15c0 4 16 4 16 0"/>',doc:'<path d="M14 2H5v20h14V7zM14 2v5h5M8 11h8M8 15h8M8 18h5"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',edit:'<path d="m16 3 5 5L8 21H3v-5zM13 6l5 5"/>',plus:'<path d="M12 4v16M4 12h16"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>'};
-  const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[k]||paths.doc}</svg>`;
-  document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
-  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(n)+' ₽';
-  const num=n=>new Intl.NumberFormat('ru-RU').format(n);
-  const fmtDate=d=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'Europe/Moscow'}).format(new Date(d)).replace('.','');
-  const stamp=d=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'}).format(new Date(d)).replace('.','');
-  const uid=()=>crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9);
-  const STATUS={NEW:'Новый',PROCESSING:'В обработке',PAID:'Оплачен',SHIPPED:'Отправлен',CANCELLED:'Отменён',DRAFT:'Черновик'};
-  const titles={overview:'Панель управления',orders:'Заказы',materials:'Материалы',users:'Пользователи',content:'Контент',settings:'Настройки'};
-  const key='psl_admin_preview_v1';
-  let timer,view=route(),query='',period=7,metric='revenue',filter='all',page=1,ready=false;
-  function seed(){
-    const users=Array.from({length:56},(_,i)=>({id:'user-'+i,name:'Покупатель '+String(i+1).padStart(2,'0'),company:'Компания '+String(i+1).padStart(2,'0'),role:i===0?'ADMIN':'USER',status:'ACTIVE',email:'buyer'+(i+1)+'@example.test'}));
-    const materials=(window.PRODUCTS||[]).map((p,i)=>({...p,image:p.image?'/'+p.image:'/assets/images/psl-logo.svg',price:8500+i*1250,status:'ACTIVE'}));
-    const now=new Date(),today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(now),anchor=new Date(today+'T00:00:00+03:00');
-    const totals=[110000,390000,325000,430000,565000,490000,536000],counts=[13,18,16,20,19,18,20],orders=[];let index=0;
-    for(let day=0;day<7;day++){let assigned=0;for(let j=0;j<counts[day];j++){const amount=j===counts[day]-1?totals[day]-assigned:Math.floor(totals[day]/counts[day]/100)*100;assigned+=amount;const mat=materials[index%materials.length];orders.push({id:'order-'+index,number:'PSL-'+(10364+index),date:new Date(+anchor-(6-day)*86400000+j*1200000).toISOString(),client:users[index%users.length].id,material:mat?.id,name:mat?.name||'Материал PSL',quantity:1+(index%4),amount,status:['PROCESSING','PAID','SHIPPED'][index%3]});index++;}}
-    return {version:1,orders,users,materials,settings:{name:'Polymer System Labs',email:'info@polymer-system.ru',compact:false,lowMotion:false},content:[{id:'catalog',name:'Каталог материалов',description:'Подборки и категории главной страницы',title:'Все материалы'},{id:'brands',name:'Бренды PSL',description:'WIRON, FIXTILE, SILFLEX и DOLOTEX',title:'Материалы PSL'},{id:'documents',name:'Документация',description:'Технические карты и документы материалов',title:'Документация'},{id:'contacts',name:'Контактная информация',description:'Связь с командой Polymer System Labs',title:'Контакты PSL'}]};
+  const API = window.PSL_API,
+    main = document.querySelector('#admin-content'),
+    dialog = document.querySelector('.admin-dialog');
+  const paths = {
+    home: '<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',
+    cart: '<path d="M2 3h3l3 13h11l3-10H6"/><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/>',
+    box: '<path d="m12 2 10 5-10 5L2 7zM2 7v11l10 5 10-5V7M12 12v11"/>',
+    user: '<circle cx="12" cy="7" r="4"/><path d="M4 22v-2a8 8 0 0 1 16 0v2"/>',
+    users:
+      '<circle cx="9" cy="7" r="4"/><path d="M2 22v-3a7 7 0 0 1 14 0v3M16 3a4 4 0 0 1 0 8M19 15a6 6 0 0 1 3 5v2"/>',
+    image:
+      '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1"/><path d="m3 17 6-6 4 4 3-3 5 5"/>',
+    settings:
+      '<path d="m10 2-.6 3-2 .9L5 4.5 2.5 8l2 2v4l-2 2L5 19.5 7.4 18l2 .9L10 22h4l.6-3.1 2-.9 2.4 1.5 2.5-3.5-2-2v-4l2-2L19 4.5 16.6 6l-2-.9L14 2z"/><circle cx="12" cy="12" r="3"/>',
+    search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+    bell: '<path d="M5 10a7 7 0 0 1 14 0c0 8 3 8 3 8H2s3 0 3-8M9 21h6"/>',
+    chevron: '<path d="m5 9 7 7 7-7"/>',
+    menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+    arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
+    calendar:
+      '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 11h18M7 15h2M15 15h2M7 18h2"/>',
+    money:
+      '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 10c0 4 16 4 16 0M4 15c0 4 16 4 16 0"/>',
+    doc: '<path d="M14 2H5v20h14V7zM14 2v5h5M8 11h8M8 15h8M8 18h5"/>',
+    close: '<path d="m6 6 12 12M6 18 18 6"/>',
+    edit: '<path d="m16 3 5 5L8 21H3v-5zM13 6l5 5"/>',
+    plus: '<path d="M12 4v16M4 12h16"/>',
+    left: '<path d="m14 6-6 6 6 6"/>',
+    right: '<path d="m10 6 6 6-6 6"/>',
+  };
+  const icon = (k) =>
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[k] || paths.doc}</svg>`;
+  document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
+  const esc = (v) =>
+    String(v ?? '').replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  const money = (n) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' ₽';
+  const titles = {
+    overview: 'Панель управления',
+    orders: 'Заказы',
+    materials: 'Материалы',
+    users: 'Пользователи',
+    content: 'Контент',
+    settings: 'Настройки',
+  };
+  let timer,
+    view = route(),
+    query = '',
+    filter = 'all',
+    page = 1,
+    ready = false;
+  function routePath(section) {
+    return section === 'overview' ? '/admin/' : '/admin/' + section + '/';
   }
-  let data;
-  try{const stored=JSON.parse(localStorage.getItem(key));data=stored?.version===1&&['orders','users','materials','content'].every(k=>Array.isArray(stored[k]))&&stored.settings?stored:seed();}catch{data=seed();}
-  function save(){try{localStorage.setItem(key,JSON.stringify(data));}catch{toast('Не удалось сохранить демоданные в браузере.');}}
-  function routePath(section){return section==='overview'?'/admin/':'/admin/'+section+'/';}
-  function route(){
-    const legacy=location.hash.slice(1);
-    const section=location.pathname.split('/')[2];
-    const known=value=>Object.hasOwn(titles,value);
-    const current=known(legacy)?legacy:known(section)?section:'overview';
-    if(location.pathname!==routePath(current)||known(legacy)){
-      history.replaceState(history.state,'',routePath(current)+location.search+(known(legacy)?'':location.hash));
+  function route() {
+    const legacy = location.hash.slice(1);
+    const section = location.pathname.split('/')[2];
+    const known = (value) => Object.hasOwn(titles, value);
+    const current = known(legacy) ? legacy : known(section) ? section : 'overview';
+    if (location.pathname !== routePath(current) || known(legacy)) {
+      history.replaceState(
+        history.state,
+        '',
+        routePath(current) + location.search + (known(legacy) ? '' : location.hash),
+      );
     }
     return current;
   }
-  function toast(text){const el=document.querySelector('.toast');clearTimeout(timer);el.textContent=text;el.classList.add('visible');timer=setTimeout(()=>el.classList.remove('visible'),3000);}
-  function nav(next){view=Object.hasOwn(titles,next)?next:'overview';query='';filter='all';page=1;document.querySelector('[data-search]').value='';if(location.pathname!==routePath(view))history.pushState(null,'',routePath(view));setMenu(false);render();}
-  function setMenu(open){document.body.classList.toggle('menu-open',open);document.querySelector('[data-menu]').setAttribute('aria-expanded',String(open));if(innerWidth<=600)document.querySelector('.sidebar').inert=!open;}
-  function dayEnd(){const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());return +new Date(date+'T00:00:00+03:00')+86400000;}
-  function selectedOrders(){const cutoff=dayEnd()-period*86400000;return data.orders.filter(o=>(period===0||+new Date(o.date)>=cutoff)&&(filter==='all'||o.status===filter)&&matches([o.number,o.name,client(o.client)?.company].join(' ')));}
-  function matches(text){return !query||String(text).toLowerCase().includes(query.toLowerCase());}
-  const client=id=>data.users.find(u=>u.id===id);
-  let realCatalog = false;
-  const material=id=>data.materials.find(p=>p.id===id);
-  function badge(status){return `<span class="status ${status==='PAID'||status==='ACTIVE'?'dark':status==='CANCELLED'||status==='INACTIVE'?'outline':''}">${esc(STATUS[status]||({ACTIVE:'Опубликован',INACTIVE:'Скрыт'}[status])||status)}</span>`;}
-  function heading(sub,action=''){return `<div class="page-heading"><div><span class="heading-dash" aria-hidden="true"></span><h1>${titles[view]}</h1><p>${sub}</p></div>${action}</div>`;}
-  function periodPicker(){const newest=new Date(),start=new Date(+newest-6*86400000);return `<label class="period-picker">${icon('calendar')}<select data-period aria-label="Период"><option value="7" ${period===7?'selected':''}>${fmtDate(start)} — ${fmtDate(newest)}</option><option value="30" ${period===30?'selected':''}>Последние 30 дней</option><option value="0" ${period===0?'selected':''}>За всё время</option></select></label>`;}
-  function render(){
-    if(!ready)return;
-    document.body.classList.toggle('compact',!!data.settings.compact);document.body.classList.toggle('low-motion',!!data.settings.lowMotion);
-    document.title=titles[view]+' — PSL';document.querySelectorAll('[data-nav]').forEach(a=>{if(a.dataset.nav===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-    const pages={overview,orders,materials,users,content,settings};main.innerHTML='<div class="view-enter">'+pages[view]()+'</div>';main.setAttribute('aria-busy','false');
+  function toast(text) {
+    const el = document.querySelector('.toast');
+    clearTimeout(timer);
+    el.textContent = text;
+    el.classList.add('visible');
+    timer = setTimeout(() => el.classList.remove('visible'), 3000);
   }
-  function overview(){
-    if (realCatalog) return heading('Последние заказы покупателей.', '<a class="black-button" href="/admin/orders/" data-nav="orders">Все заказы</a>') + window.PSLOrderAdmin.list({query, recent:true});
-    const list=selectedOrders(),total=list.filter(o=>o.status!=='CANCELLED').reduce((s,o)=>s+o.amount,0);return `${heading('Ключевые показатели и оперативные действия.',periodPicker())}<div class="stats">${[['cart','Заказы',num(list.length)],['money','Выручка',money(total)],['users','Пользователи',num(data.users.length)]].map(([ico,label,value])=>`<section class="panel stat"><div class="stat-icon">${icon(ico)}</div><div><small>${label}</small><strong>${value}</strong></div></section>`).join('')}</div><div class="overview-middle"><section class="panel chart-panel"><div class="panel-top"><h2>${metric==='revenue'?'Выручка':'Заказы'}</h2><div class="segments" aria-label="Показатель графика"><button class="${metric==='revenue'?'active':''}" data-metric="revenue" aria-pressed="${metric==='revenue'}">Выручка</button><button class="${metric==='orders'?'active':''}" data-metric="orders" aria-pressed="${metric==='orders'}">Заказы</button></div></div>${chart(list)}</section><section class="panel quick-panel"><h2>Быстрые действия</h2><button class="quick-action" data-new="material">${icon('box')}Добавить материал${icon('arrow')}</button><button class="quick-action" data-new="order">${icon('cart')}Создать заказ${icon('arrow')}</button></section></div><section class="panel table-panel"><div class="panel-top"><h2>${query?'Результаты поиска':'Последние заказы'}</h2><a class="text-link" href="/admin/orders/" data-nav="orders">Все заказы ${icon('arrow')}</a></div>${orderTable([...list].sort((a,b)=>+new Date(b.date)-+new Date(a.date)).slice(0,3))}</section>`;}
-  function chart(list){
-    const small=innerWidth<=600,w=small?340:700,h=195,left=small?35:46,right=15,top=16,bottom=32,pw=w-left-right,ph=h-top-bottom;
-    const days=period||Math.max(7,Math.ceil((Date.now()-Math.min(...data.orders.map(o=>+new Date(o.date))))/86400000));
-    const end=dayEnd(),start=end-days*86400000,step=days*86400000/7;
-    const series=Array.from({length:7},(_,i)=>{const a=start+i*step,b=start+(i+1)*step,items=list.filter(o=>+new Date(o.date)>=a&&+new Date(o.date)<b&&o.status!=='CANCELLED');return {value:metric==='orders'?items.length:items.reduce((s,o)=>s+o.amount,0),date:new Date(b-1),range:days===7?fmtDate(a):fmtDate(a)+' — '+fmtDate(b-1)};});
-    const highest=Math.max(1,...series.map(s=>s.value)),unit=metric==='orders'?Math.max(5,Math.ceil(highest/15)*5):Math.max(50000,Math.ceil(highest/750000)*250000),max=Math.ceil(highest/unit)*unit;
-    const pts=series.map((s,i)=>({x:left+i*pw/6,y:top+ph*(1-s.value/max)}));
-    let d=`M${pts[0].x},${pts[0].y}`;
-    for(let i=1;i<pts.length;i++){const p0=pts[Math.max(0,i-2)],p1=pts[i-1],p2=pts[i],p3=pts[Math.min(pts.length-1,i+1)];d+=` C${p1.x+(p2.x-p0.x)/6},${p1.y+(p2.y-p0.y)/6} ${p2.x-(p3.x-p1.x)/6},${p2.y-(p3.y-p1.y)/6} ${p2.x},${p2.y}`;}
-    const area=d+` L${pts.at(-1).x},${top+ph} L${left},${top+ph} Z`;
-    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${metric==='orders'?'Заказы':'Выручка'} за выбранный период. Тестовые данные."><defs><linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dcdcdc"/><stop offset="1" stop-color="#fafafa"/></linearGradient></defs>${[0,1,2,3].map(i=>{const v=max*i/3,y=top+ph-ph*i/3;return `<text x="${left-12}" y="${y+4}" text-anchor="end">${metric==='orders'?Math.round(v):v>=1000?Math.round(v/1000)+'k':v}</text>`;}).join('')}<path class="axis" d="M${left},${top}V${top+ph}H${w-right}"/><path class="chart-area" d="${area}" fill="url(#chart-fill)"/><path class="chart-line" pathLength="1" d="${d}"/>${series.map((s,i)=>`<text x="${pts[i].x}" y="${h-9}" text-anchor="${i===0?'start':i===6?'end':'middle'}">${fmtDate(s.date)}</text><g class="chart-point" tabindex="0" role="graphics-symbol" aria-label="${esc(s.range)}: ${metric==='orders'?s.value+' заказов':money(s.value)}"><title>${esc(s.range)}: ${metric==='orders'?s.value+' заказов':money(s.value)}</title><circle cx="${pts[i].x}" cy="${pts[i].y}" r="13"/><circle class="point-dot" cx="${pts[i].x}" cy="${pts[i].y}" r="4"/><g class="point-tip" transform="translate(${Math.max(left,Math.min(w-right-95,pts[i].x-47))},${Math.max(0,pts[i].y-34)})"><rect width="95" height="24" rx="6"/><text x="47" y="16" text-anchor="middle">${metric==='orders'?s.value:money(s.value)}</text></g></g>`).join('')}</svg>`;
+  function nav(next) {
+    blocked = '';
+    view = Object.hasOwn(titles, next) ? next : 'overview';
+    query = '';
+    filter = 'all';
+    page = 1;
+    document.querySelector('[data-search]').value = '';
+    if (location.pathname !== routePath(view)) history.pushState(null, '', routePath(view));
+    setMenu(false);
+    render();
   }
-  function orderTable(list){return !list.length?'<div class="empty">По запросу ничего не найдено.</div>':`<div class="table-scroll"><table><thead><tr><th>№ заказа</th><th>Дата</th><th>Наименование</th><th>Сумма</th><th>Статус</th><th><span class="visually-hidden">Действия</span></th></tr></thead><tbody>${list.map(o=>`<tr class="row-link" data-open="order" data-id="${esc(o.id)}"><td>#${esc(o.number)}</td><td style="color:#888">${stamp(o.date)}</td><td class="order-name" title="${esc(o.name)}">${esc(o.name)}</td><td class="amount">${money(o.amount)}</td><td>${badge(o.status)}</td><td><button class="row-action" aria-label="Открыть ${esc(o.number)}" data-open="order" data-id="${esc(o.id)}">${icon('arrow')}</button></td></tr>`).join('')}</tbody></table></div>`;}
-  function pager(total){const pages=Math.max(1,Math.ceil(total/12));return `<div class="pager"><span>${total?((page-1)*12+1)+'–'+Math.min(page*12,total)+' из '+total:'Нет записей'}</span><div><button data-page="${page-1}" ${page<=1?'disabled':''} aria-label="Предыдущая страница">${icon('left')}</button><button data-page="${page+1}" ${page>=pages?'disabled':''} aria-label="Следующая страница">${icon('right')}</button></div></div>`;}
-  function orders(){
-    if (realCatalog) {
-      const options = Object.entries(window.PSLOrderAdmin.statusLabels).map(([value,label]) => `<option value="${value}" ${filter===value?'selected':''}>${label}</option>`).join('');
-      return heading('Заказы, состав и контакты покупателей.') +
-        `<div class="toolbar"><label class="field">Статус<select data-status><option value="all">Все статусы</option>${options}</select></label></div>` +
-        window.PSLOrderAdmin.list({query, filter, page});
+  function setMenu(open) {
+    document.body.classList.toggle('menu-open', open);
+    document.querySelector('[data-menu]').setAttribute('aria-expanded', String(open));
+    if (innerWidth <= 600) document.querySelector('.sidebar').inert = !open;
+  }
+  function heading(sub, action = '') {
+    return `<div class="page-heading"><div><span class="heading-dash" aria-hidden="true"></span><h1>${titles[view]}</h1><p>${sub}</p></div>${action}</div>`;
+  }
+  function render() {
+    if (!ready) return;
+    document.body.classList.toggle('compact', localStorage.getItem('psl_admin_compact') === '1');
+    document.body.classList.toggle('low-motion', localStorage.getItem('psl_admin_lowMotion') === '1');
+    document.title = titles[view] + ' — PSL';
+    document.querySelectorAll('[data-nav]').forEach((a) => {
+      if (a.dataset.nav === view) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    const pages = { overview, orders, materials, users, content, settings };
+    main.innerHTML = '<div class="view-enter">' + pages[view]() + '</div>';
+    main.setAttribute('aria-busy', 'false');
+  }
+  function overview() {
+    return (
+      heading(
+        'Последние заказы покупателей.',
+        '<a class="black-button" href="/admin/orders/" data-nav="orders">Все заказы</a>',
+      ) + window.PSLOrderAdmin.list({ query, recent: true })
+    );
+  }
+  function orders() {
+    const options = Object.entries(window.PSLOrderAdmin.statusLabels)
+      .map(
+        ([value, label]) =>
+          `<option value="${value}" ${filter === value ? 'selected' : ''}>${label}</option>`,
+      )
+      .join('');
+    return (
+      heading('Заказы, состав и контакты покупателей.') +
+      `<div class="toolbar"><label class="field">Статус<select data-status><option value="all">Все статусы</option>${options}</select></label></div>` +
+      window.PSLOrderAdmin.list({ query, filter, page })
+    );
+  }
+  function materials() {
+    return (
+      heading(
+        'Материалы и документы на витрине PSL.',
+        '<a class="black-button" href="/admin/product/">' + icon('plus') + 'Создать продукт</a>',
+      ) + window.PSLCatalogAdmin.catalog(query)
+    );
+  }
+  function modal(title, body, sub = '') {
+    dialog.innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${title}</h2><button data-close-dialog aria-label="Закрыть окно">${icon('close')}</button></div>${sub ? `<p class="dialog-sub">${sub}</p>` : ''}${body}`;
+    if (!dialog.open) dialog.showModal();
+  }
+  const roles = { USER: 'Покупатель', MANAGER: 'Менеджер', ADMIN: 'Администратор' };
+  const endpoint = '/api/admin/users';
+  const request = window.PSLCatalogAdmin.request;
+  let admin,
+    listTimer,
+    listController,
+    blocked = '';
+  const options = (role) =>
+    Object.entries(roles)
+      .map(([v, label]) => `<option value="${v}" ${role === v ? 'selected' : ''}>${label}</option>`)
+      .join('');
+
+  function users() {
+    clearTimeout(listTimer);
+    listController?.abort();
+    listTimer = setTimeout(loadUsers, 180);
+    return (
+      heading('Учётные записи магазина. Ищите по имени, компании, телефону или почте.') +
+      `<div class="toolbar user-filters">
+        <label class="field">Роль<select data-status><option value="all">Все роли</option>${options(filter)}</select></label>
+        <label class="field">Доступ<select data-blocked><option value="">Все аккаунты</option>
+          <option value="false" ${blocked === 'false' ? 'selected' : ''}>Активные</option>
+          <option value="true" ${blocked === 'true' ? 'selected' : ''}>Заблокированные</option></select></label>
+      </div>
+      <section class="panel user-list" data-users aria-busy="true"><p class="empty">Загружаем пользователей…</p></section>`
+    );
+  }
+  async function loadUsers() {
+    const root = main.querySelector('[data-users]');
+    if (!root) return;
+    listController?.abort();
+    listController = new AbortController();
+    const params = new URLSearchParams({ page, limit: 20 });
+    if (query) params.set('search', query);
+    if (filter !== 'all') params.set('role', filter);
+    if (blocked) params.set('blocked', blocked);
+    try {
+      const { data, meta } = await request(endpoint + '?' + params, { signal: listController.signal });
+      if (!root.isConnected) return;
+      if (page > 1 && !data.length) {
+        page = Math.max(1, meta.totalPages);
+        render();
+        return;
+      }
+      root.innerHTML = data.length
+        ? data
+            .map(
+              (u) => `
+        <button type="button" class="user-entry" data-person="${esc(u.id)}">
+          <span><strong>${esc(u.name)}</strong>${u.id === admin.id ? ' (вы)' : ''}<small>${esc(u.company)}</small></span>
+          <span>${esc(u.email)}<small>${esc(u.phone)}</small></span>
+          <span>${roles[u.role]}<small class="${u.isBlocked ? 'locked' : ''}">${u.isBlocked ? 'Заблокирован' : 'Активен'}</small></span>
+          <span>Заказов — ${u._count.orders}<small>${new Date(u.createdAt).toLocaleDateString('ru-RU')}</small></span>
+        </button>`,
+            )
+            .join('') +
+          `
+        <div class="pager"><span>Всего ${meta.total}. Страница ${page} из ${meta.totalPages}</span><div>
+          <button data-page="${page - 1}" ${page === 1 ? 'disabled' : ''} aria-label="Предыдущая страница">←</button>
+          <button data-page="${page + 1}" ${page >= meta.totalPages ? 'disabled' : ''} aria-label="Следующая страница">→</button>
+        </div></div>`
+        : '<div class="empty">Пользователи не найдены.</div>';
+    } catch (error) {
+      if (root.isConnected && error.name !== 'AbortError')
+        root.innerHTML = `<div class="empty">${esc(error.message)} <button class="white-button" data-users-retry>Повторить</button></div>`;
+    } finally {
+      root.setAttribute('aria-busy', 'false');
     }
-    const list = selectedOrders().sort((a,b)=>new Date(b.date)-new Date(a.date));
-    return heading('Заказы в деморежиме.', '<button class="black-button" data-new="order">Создать заказ</button>') +
-      `<section class="panel table-panel">${orderTable(list.slice((page-1)*12,page*12))}${pager(list.length)}</section>`;
   }
-  function materials(){
-    if (realCatalog) {
-      return heading('Материалы и документы на витрине PSL.', '<a class="black-button" href="/admin/product/">'+icon('plus')+'Создать продукт</a>') + window.PSLCatalogAdmin.catalog(query);
+
+  async function openPerson(id) {
+    modal('Пользователь', '<p data-person-loading>Загружаем данные…</p>');
+    const target = dialog.querySelector('[data-person-loading]');
+    const path = endpoint + '/' + encodeURIComponent(id);
+    try {
+      const { data: u } = await request(path);
+      if (!target.isConnected || !dialog.open) return;
+      const self = u.id === admin.id;
+      const input = (key, title, max) =>
+        `<label class="field full">${title}<input name="${key}" maxlength="${max}" value="${esc(u[key])}" ${key === 'name' ? 'required' : ''}></label>`;
+      modal(
+        'Пользователь',
+        `
+        <form data-person-form>
+          <div class="fields">
+            ${input('name', 'Имя', 100)}${input('company', 'Компания', 150)}${input('phone', 'Телефон', 30)}
+            <label class="field">Роль<select name="role" ${self ? 'disabled' : ''}>${options(u.role)}</select></label>
+            <label class="field">Доступ<select name="blocked" ${self ? 'disabled' : ''}>
+              <option value="false">Активен</option><option value="true" ${u.isBlocked ? 'selected' : ''}>Заблокирован</option>
+            </select></label>
+          </div>
+          <p class="dialog-sub">${self ? 'Собственные права изменить нельзя.' : 'При изменении прав текущие сессии пользователя завершатся.'}</p>
+          <p role="status" class="dialog-sub"></p>
+          <div class="form-foot"><button class="black-button" type="submit">Сохранить</button></div>
+        </form>
+        <h3>Последние заказы</h3>
+        ${u.orders.map((order) => `<button class="white-button user-order" data-server-order="${esc(order.id)}">${new Date(order.createdAt).toLocaleDateString('ru-RU')} · ${esc(window.PSLOrderAdmin.statusLabels[order.status] || order.status)} · ${money(order.total)}</button>`).join('') || '<p class="dialog-sub">Заказов пока нет.</p>'}
+      `,
+        esc(u.email),
+      );
+      const form = dialog.querySelector('[data-person-form]');
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        const button = form.querySelector('button'),
+          status = form.querySelector('[role=status]');
+        if (button.disabled) return;
+        const changes = {};
+        for (const key of ['name', 'phone', 'company']) {
+          const value = form.elements[key].value.trim();
+          if (value !== (u[key] || '')) changes[key] = value;
+        }
+        if (!self && u.role !== form.elements.role.value) changes.role = form.elements.role.value;
+        if (!self && String(u.isBlocked) !== form.elements.blocked.value)
+          changes.isBlocked = form.elements.blocked.value === 'true';
+        if (!Object.keys(changes).length) {
+          dialog.close();
+          return;
+        }
+        if (changes.role || 'isBlocked' in changes) {
+          const role = roles[changes.role || u.role],
+            locked = changes.isBlocked ?? u.isBlocked;
+          if (
+            !confirm(
+              `Изменить доступ для ${u.email}?\n${role}, ${locked ? 'заблокирован' : 'активен'}. Пользователю потребуется войти заново.`,
+            )
+          )
+            return;
+        }
+        button.disabled = true;
+        try {
+          const { data: updated } = await request(path, { method: 'PATCH', body: JSON.stringify(changes) });
+          if (self) {
+            admin = updated;
+            API.setUser(updated);
+            showName();
+          }
+          if (form.isConnected) dialog.close();
+          toast('Данные пользователя сохранены');
+          if (view === 'users') render();
+        } catch (error) {
+          status.textContent = error.message;
+          button.disabled = false;
+        }
+      };
+    } catch (error) {
+      if (target.isConnected) target.textContent = error.message;
     }
-    const list=data.materials.filter(p=>(filter==='all'||p.brand===filter)&&matches([p.name,p.brand,p.category].join(' ')));return `${heading('Демо-каталог. Для работы с товарами витрины войдите в аккаунт администратора.',`<a class="white-button" href="${esc(API.authUrl('login',location.href))}">Войти в рабочую админку</a> <button class="black-button" data-new="material">${icon('plus')}Добавить демотовар</button>`)}<div class="toolbar"><div class="toolbar-left"><select data-brand aria-label="Бренд"><option value="all">Все бренды</option>${['WIRON','FIXTILE','SILFLEX','DOLOTEX'].map(b=>`<option ${filter===b?'selected':''}>${b}</option>`).join('')}</select></div><span class="result-count">${list.length} материалов</span></div><section class="panel table-panel">${list.length?`<div class="table-scroll"><table><thead><tr><th>Материал</th><th>Категория</th><th>Тестовая цена</th><th>Статус</th><th></th></tr></thead><tbody>${list.slice((page-1)*12,page*12).map(p=>`<tr><td><div class="material-cell"><img src="${esc(p.image?.replace(/^\.\.\//,'/'))}" alt="" width="43" height="43"><div><strong>${esc(p.name)}</strong><small>${esc(p.brand)}</small></div></div></td><td style="color:#888">${esc(p.category)}</td><td class="amount">${money(p.price)}</td><td>${badge(p.status)}</td><td><button class="row-action" data-edit-material="${esc(p.id)}" aria-label="Редактировать ${esc(p.name)}">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Материалы не найдены.</div>'}${pager(list.length)}</section>`;}
-  function users(){const list=data.users.filter(u=>matches(u.name+' '+u.company+' '+u.email));return `${heading('Покупатели и роли доступа.')}<div class="toolbar"><span class="result-count">${list.length} пользователей · тестовые записи</span></div><section class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>Пользователь</th><th>Компания</th><th>Роль</th><th>Статус</th><th></th></tr></thead><tbody>${list.slice((page-1)*12,page*12).map(u=>`<tr><td>${esc(u.name)}<small>${esc(u.email)}</small></td><td>${esc(u.company)}</td><td>${u.role==='ADMIN'?'Администратор':'Пользователь'}</td><td><span class="status ${u.status==='ACTIVE'?'':'outline'}">${u.status==='ACTIVE'?'Активен':'Отключён'}</span></td><td><button class="row-action" data-edit-user="${esc(u.id)}" aria-label="Открыть ${esc(u.name)}">${icon('arrow')}</button></td></tr>`).join('')}</tbody></table></div>${!list.length?'<div class="empty">Пользователи не найдены.</div>':''}${pager(list.length)}</section>`;}
-  function content(){return `${heading('Основные разделы и тексты сайта.')}<div class="content-grid">${data.content.filter(c=>matches(c.name+' '+c.description)).map((c,i)=>`<section class="panel content-card"><div class="content-preview">${i===1?'<span class="preview-word">WIRON</span>':i===0?'<img src="/assets/images/psl-logo.svg" alt="PSL">':icon(i===2?'doc':'user')}</div><h2>${esc(c.name)}</h2><p>${esc(c.description)}</p><button class="white-button" data-edit-content="${c.id}">Настроить ${icon('arrow')}</button></section>`).join('')}</div>`;}
-  function field(label,name,value,type='text',extra=''){return `<label class="field">${label}<input type="${type}" name="${name}" value="${esc(value)}" ${extra}></label>`;}
-  function settings(){return `${heading('Параметры интерфейса и демонстрационного магазина.')}<div class="settings-grid"><form class="panel settings-panel" data-form="settings"><h2>Информация о магазине</h2><div class="fields">${field('Название','name',data.settings.name,'text','required maxlength="100"')}${field('Почта для связи','email',data.settings.email,'email','required')}</div><div class="form-foot"><button class="black-button" type="submit">Сохранить</button></div><p class="field-note">Эти изменения сохраняются только в демоверсии панели.</p></form><section class="panel settings-panel"><h2>Интерфейс</h2><label class="check-row"><input type="checkbox" data-preference="compact" ${data.settings.compact?'checked':''}> Компактные списки</label><label class="check-row"><input type="checkbox" data-preference="lowMotion" ${data.settings.lowMotion?'checked':''}> Меньше анимации</label><p>В деморежиме серверные данные сайта не изменяются.</p><button class="white-button" data-reset>Сбросить демоданные</button></section><section class="panel settings-panel"><h2>Существующие инструменты</h2><p>Скидки, обмен с 1С и аудит сохранены в предыдущей версии панели. Их визуальную переработку сделаем следующим этапом.</p><a class="white-button" href="legacy.html">Предыдущая панель ↗</a></section></div>`;}
-  function modal(title,body,sub=''){dialog.innerHTML=`<div class="dialog-head"><h2 id="dialog-title">${title}</h2><button data-close-dialog aria-label="Закрыть окно">${icon('close')}</button></div>${sub?`<p class="dialog-sub">${sub}</p>`:''}${body}`;if(!dialog.open)dialog.showModal();}
-  function materialForm(id){const p=material(id)||{name:'',brand:'WIRON',category:'Защитные покрытия',price:0,description:'',status:'ACTIVE'};modal(id?'Редактировать материал':'Добавить материал',`<form data-form="material" data-id="${esc(id||'')}"><div class="fields">${field('Название','name',p.name,'text','required maxlength="120"')}<label class="field">Бренд<select name="brand">${['WIRON','FIXTILE','SILFLEX','DOLOTEX'].map(b=>`<option ${p.brand===b?'selected':''}>${b}</option>`).join('')}</select></label>${field('Категория','category',p.category,'text','required maxlength="100"')}${field('Тестовая цена, ₽','price',p.price,'number','required min="0" max="100000000" step="1"')}<label class="field full">Описание<textarea name="description" maxlength="2000">${esc(p.description)}</textarea></label><label class="field">Статус<select name="status"><option value="ACTIVE" ${p.status==='ACTIVE'?'selected':''}>Опубликован</option><option value="INACTIVE" ${p.status==='INACTIVE'?'selected':''}>Скрыт</option></select></label></div><div class="form-foot"><button class="white-button" type="button" data-close-dialog>Отмена</button><button class="black-button" type="submit">Сохранить в демо</button></div></form>`,'Предпросмотр редактора. Основной каталог сайта останется без изменений.');}
-  function newOrder(){modal('Создать заказ',`<form data-form="order"><div class="fields"><label class="field full">Покупатель<select name="client">${data.users.map(u=>`<option value="${u.id}">${esc(u.company)} · ${esc(u.name)}</option>`).join('')}</select></label><label class="field full">Материал<select name="material">${data.materials.filter(p=>p.status==='ACTIVE').map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>${field('Количество','quantity',1,'number','required min="1" max="9999"')}${field('Сумма, ₽','amount','','number','required min="0" max="100000000" step="1"')}<label class="field full">Комментарий<textarea name="note" maxlength="2000" placeholder="Условия поставки, сроки, задача клиента…"></textarea></label></div><div class="form-foot"><button class="white-button" type="button" data-close-dialog>Отмена</button><button class="black-button" type="submit">Создать в демо</button></div></form>`,'Тестовая запись. Письма не отправляются, данные на сервере не изменяются.');}
-  function orderDetail(id){const o=data.orders.find(x=>x.id===id);if(!o)return;modal('#'+esc(o.number),`<div class="detail-pairs"><div><small>Покупатель</small><strong>${esc(client(o.client)?.company||'Компания')}</strong></div><div><small>Дата</small><strong>${stamp(o.date)}</strong></div></div><div class="dialog-list"><div><span>${esc(o.name)}</span><strong>${o.quantity} шт.</strong></div><div><span>Сумма</span><strong>${money(o.amount)}</strong></div></div>${o.note?`<p class="dialog-sub">${esc(o.note)}</p>`:''}<form data-form="status" data-id="${esc(id)}"><label class="field">Статус<select name="status">${Object.entries(STATUS).filter(([k])=>k!=='DRAFT').map(([k,v])=>`<option value="${k}" ${o.status===k?'selected':''}>${v}</option>`).join('')}</select></label><div class="form-foot"><button class="white-button" type="button" data-close-dialog>Закрыть</button><button class="black-button" type="submit">Сохранить в демо</button></div></form>`,'Демонстрационная запись');}
-  function userForm(id){const u=client(id);if(!u)return;modal(esc(u.name),`<form data-form="user" data-id="${id}"><div class="fields">${field('Компания','company',u.company,'text','required maxlength="100"')}${field('Почта','email',u.email,'email','required')}<label class="field">Роль в демо<select name="role"><option value="USER" ${u.role==='USER'?'selected':''}>Пользователь</option><option value="ADMIN" ${u.role==='ADMIN'?'selected':''}>Администратор</option></select></label><label class="field">Статус<select name="status"><option value="ACTIVE" ${u.status==='ACTIVE'?'selected':''}>Активен</option><option value="INACTIVE" ${u.status==='INACTIVE'?'selected':''}>Отключён</option></select></label></div><div class="form-foot"><button class="black-button" type="submit">Сохранить в демо</button></div></form>`,'Изменяется только тестовая запись. Реальные права доступа не затрагиваются.');}
-  function editContent(id){const c=data.content.find(c=>c.id===id);modal(esc(c.name),`<form data-form="content" data-id="${id}"><div class="fields">${field('Заголовок','title',c.title,'text','required maxlength="150"')}<label class="field full">Описание<textarea name="description" maxlength="2000">${esc(c.description)}</textarea></label></div><div class="form-foot"><button class="black-button" type="submit">Сохранить в демо</button></div></form>`,'Предпросмотр редактора контента. Публикация на сайт пока не подключена.');}
-  document.addEventListener('click',async e=>{
-    const el=e.target.closest('button,a,tr[data-open]');if(!el)return;
-    if(el.dataset.nav){if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();nav(el.dataset.nav);return;}
-    if(el.hasAttribute('data-close-dialog')){dialog.close();return;}
-    if(el.hasAttribute('data-menu')){setMenu(!document.body.classList.contains('menu-open'));return;}
-    if(el.hasAttribute('data-close-menu')){setMenu(false);return;}
-    if(el.hasAttribute('data-logout')){await API.logout();location.assign(API.authUrl('login'));return;}
-    if(el.dataset.metric){metric=el.dataset.metric;render();return;}
-    if(el.dataset.new){if(el.dataset.new==='material'){if(!realCatalog)materialForm();}else if(!realCatalog)newOrder();return;}
-    if(el.dataset.open){orderDetail(el.dataset.id);return;}
-    if(el.dataset.editMaterial){materialForm(el.dataset.editMaterial);return;}
-    if(el.dataset.editUser){userForm(el.dataset.editUser);return;}
-    if(el.dataset.editContent){editContent(el.dataset.editContent);return;}
-    if(el.dataset.page){page=Math.max(1,Number(el.dataset.page));render();return;}
-    if(el.hasAttribute('data-reset')){modal('Сбросить демоданные?',`<div class="form-foot"><button class="white-button" data-close-dialog>Отмена</button><button class="black-button" data-confirm-reset>Сбросить</button></div>`,'Все изменения в демонстрационной панели будут заменены начальными данными.');return;}
-    if(el.hasAttribute('data-confirm-reset')){data=seed();save();dialog.close();render();toast('Демоданные восстановлены');return;}
-    if(el.hasAttribute('data-bell')){const panel=document.querySelector('#notifications'),open=panel.hidden;panel.hidden=!open;el.setAttribute('aria-expanded',String(open));document.querySelector('[data-unread]').hidden=true;return;}
-    if(!e.target.closest('.notifications')&&!e.target.closest('[data-bell]')){document.querySelector('#notifications').hidden=true;document.querySelector('[data-bell]').setAttribute('aria-expanded','false');}
+  }
+
+  function content() {
+    return (
+      heading('Разделы магазина') +
+      `<div class="panel user-list">
+      <a class="user-entry" href="/">Каталог</a><a class="user-entry" href="/ai-chat.html">Guardex</a>
+      <a class="user-entry" href="/documents.html">Документы</a></div>`
+    );
+  }
+  const prefs = ['compact', 'lowMotion'];
+  function settings() {
+    return (
+      heading('Настройки панели в этом браузере') +
+      `<div class="panel user-list">
+      ${prefs.map((k, i) => `<label class="user-entry"><span>${['Компактный вид', 'Меньше анимации'][i]}</span><input type="checkbox" data-pref="${k}" ${localStorage.getItem('psl_admin_' + k) === '1' ? 'checked' : ''}></label>`).join('')}
+      <a class="user-entry" href="/profile.html?view=account">Мой профиль</a></div>`
+    );
+  }
+  function showName() {
+    document.querySelector('[data-admin-name]').textContent = admin.name || admin.email;
+  }
+  document.addEventListener('change', (e) => {
+    if (e.target.matches('[data-status]')) {
+      filter = e.target.value;
+      page = 1;
+      render();
+    }
+    if (e.target.matches('[data-blocked]')) {
+      blocked = e.target.value;
+      page = 1;
+      render();
+    }
+    if (e.target.dataset.pref) {
+      localStorage.setItem('psl_admin_' + e.target.dataset.pref, e.target.checked ? '1' : '0');
+      render();
+    }
   });
-  document.querySelector('[data-search]').addEventListener('input',e=>{query=e.target.value.trim();page=1;render();});
-  document.querySelector('.admin-search').addEventListener('submit',e=>e.preventDefault());
-  document.querySelector('.admin-search').addEventListener('reset',e=>{e.preventDefault();document.querySelector('[data-search]').value='';query='';page=1;render();});
-  document.addEventListener('change',e=>{const el=e.target;if(el.hasAttribute('data-period')){period=Number(el.value);page=1;render();}if(el.hasAttribute('data-status')||el.hasAttribute('data-brand')){filter=el.value;page=1;render();}if(el.dataset.preference){data.settings[el.dataset.preference]=el.checked;save();render();}});
-  document.addEventListener('submit',e=>{
-    const form=e.target;if(!form.dataset.form)return;e.preventDefault();const v=Object.fromEntries(new FormData(form));
-    if(form.dataset.form==='material'){const old=material(form.dataset.id);const value={...old,id:old?.id||'material-'+uid(),name:v.name.trim(),brand:v.brand,category:v.category.trim(),price:Number(v.price),description:v.description,status:v.status,image:old?.image||'/assets/images/psl-logo.svg'};if(!value.name||!value.category)return;if(old)Object.assign(old,value);else data.materials.unshift(value);}
-    if(form.dataset.form==='order'&&!realCatalog){
-      const p=material(v.material);if(!p)return;
-      data.orders.push({id:uid(),number:'PSL-'+String(Date.now()).slice(-6),date:new Date().toISOString(),client:v.client,material:p.id,name:p.name,quantity:Number(v.quantity),amount:Number(v.amount),note:v.note,status:'NEW'});
+  document.addEventListener('click', async (e) => {
+    const el = e.target.closest('button,a,tr[data-open]');
+    if (!el) return;
+    if (el.dataset.nav) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      nav(el.dataset.nav);
+      return;
     }
-    if(form.dataset.form==='status'&&!realCatalog){
-      const target=data.orders.find(o=>o.id===form.dataset.id);if(target)target.status=v.status;
+    if (el.hasAttribute('data-close-dialog')) {
+      dialog.close();
+      return;
     }
-    if(form.dataset.form==='user'){const u=client(form.dataset.id);if(u)Object.assign(u,v);}
-    if(form.dataset.form==='content'){const c=data.content.find(c=>c.id===form.dataset.id);if(c)Object.assign(c,v);}
-    if(form.dataset.form==='settings')Object.assign(data.settings,v);
-    save();dialog.close();render();toast('Сохранено в демоверсии');
+    if (el.hasAttribute('data-menu')) {
+      setMenu(!document.body.classList.contains('menu-open'));
+      return;
+    }
+    if (el.hasAttribute('data-close-menu')) {
+      setMenu(false);
+      return;
+    }
+    if (el.hasAttribute('data-logout')) {
+      await API.logout();
+      location.assign(API.authUrl('login'));
+      return;
+    }
+    if (el.dataset.page) {
+      page = Math.max(1, Number(el.dataset.page));
+      render();
+      return;
+    }
+    if (el.dataset.person) openPerson(el.dataset.person);
+    if (el.hasAttribute('data-users-retry')) loadUsers();
   });
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){setMenu(false);document.querySelector('#notifications').hidden=true;document.querySelector('[data-bell]').setAttribute('aria-expanded','false');}});
-  window.addEventListener('popstate',()=>{view=route();query='';filter='all';page=1;document.querySelector('[data-search]').value='';render();});
-  let small=innerWidth<=600;window.addEventListener('resize',()=>{if(small!==(innerWidth<=600)){small=innerWidth<=600;setMenu(false);if(!small)document.querySelector('.sidebar').inert=false;render();}});
-  dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
-  async function init(){
-    let u=API.getUser();
-    if(!u){location.replace(API.authUrl('login',location.href));return;}
-    if(!u.isDemo){try{const r=await API.fetch('/api/auth/me'),j=await r.json();if(!r.ok||!j.success)throw Error();u=j.data;}catch{main.innerHTML='<div class="empty"><h2>Не удалось проверить вход</h2><p>Для просмотра интерфейса используйте тестовый аккаунт 2 / 2.</p><a class="black-button" href="'+esc(API.authUrl('login',location.href))+'">Войти</a></div>';return;}}
-    if(u.role!=='ADMIN'){main.innerHTML=`<section class="empty"><h2>Недостаточно прав</h2><p>Панель доступна администратору. Тестовый вход: 2 / 2.</p><a class="white-button" href="/profile.html?view=overview">Личный кабинет</a> <a class="black-button" href="${esc(API.authUrl('login',location.href))}">Сменить аккаунт</a></section>`;main.setAttribute('aria-busy','false');document.querySelector('.sidebar').inert=true;return;}
-    realCatalog = !u.isDemo;
-    if (realCatalog) document.querySelector('[data-workspace-mode]').textContent = 'Каталог и заказы · пользователи и контент демо';
-    ready=true;setMenu(false);render();
-    if(realCatalog){document.querySelector('[data-bell]').hidden=true;return;}
-    document.querySelector('[data-notice-items]').innerHTML=`<div class="notification-row">Новый заказ в демонстрационной панели<small>Тестовое уведомление</small></div><div class="notification-row">Каталог материалов готов к просмотру<small>${realCatalog?'Управление в разделе «Материалы»':'Изменения сохраняются только в демоверсии'}</small></div>`;
+  document.querySelector('[data-search]').addEventListener('input', (e) => {
+    query = e.target.value.trim();
+    page = 1;
+    render();
+  });
+  document.querySelector('.admin-search').addEventListener('submit', (e) => e.preventDefault());
+  document.querySelector('.admin-search').addEventListener('reset', (e) => {
+    e.preventDefault();
+    document.querySelector('[data-search]').value = '';
+    query = '';
+    page = 1;
+    render();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      setMenu(false);
+      document.querySelector('#notifications').hidden = true;
+      document.querySelector('[data-bell]').setAttribute('aria-expanded', 'false');
+    }
+  });
+  window.addEventListener('popstate', () => {
+    blocked = '';
+    view = route();
+    query = '';
+    filter = 'all';
+    page = 1;
+    document.querySelector('[data-search]').value = '';
+    render();
+  });
+  let small = innerWidth <= 600;
+  window.addEventListener('resize', () => {
+    if (small !== innerWidth <= 600) {
+      small = innerWidth <= 600;
+      setMenu(false);
+      if (!small) document.querySelector('.sidebar').inert = false;
+      render();
+    }
+  });
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) {
+      const r = dialog.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+        dialog.close();
+    }
+  });
+  async function init() {
+    try {
+      const { data } = await request('/api/auth/me');
+      admin = data;
+      API.setUser(admin);
+    } catch (error) {
+      if (error.status === 401) {
+        location.replace(API.authUrl('login', location.href));
+        return;
+      }
+      main.innerHTML =
+        '<div class="empty">Не удалось проверить вход. <button class="white-button">Повторить</button></div>';
+      main.querySelector('button').onclick = init;
+      return;
+    }
+    if (admin.role !== 'ADMIN') {
+      main.innerHTML =
+        '<section class="empty"><h2>Недостаточно прав</h2><a href="/">Вернуться в магазин</a></section>';
+      main.setAttribute('aria-busy', 'false');
+      return;
+    }
+    showName();
+    ready = true;
+    setMenu(false);
+    render();
   }
   init();
 })();

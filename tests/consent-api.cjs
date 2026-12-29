@@ -5,7 +5,7 @@ function mock(file,exports){const filename=path.join(dist,file+'.js');require.ca
 let state,failAudit=false,transactions=0,summaries=0;
 function reset(){state={users:[],orders:[],cases:[],audits:[]};failAudit=false;transactions=0;summaries=0;}
 const uuid='8f450ab0-a329-4c39-b865-df40c27c6180';
-const prisma={user:{findUnique:async()=>null},supportCase:{findUnique:async()=>null},
+const prisma={user:{findUnique:async()=>null,findFirst:async()=>null},supportCase:{findUnique:async()=>null},
  async $transaction(fn){transactions++;const draft=structuredClone(state);
   const tx={
    $queryRaw:async()=>[],
@@ -19,7 +19,8 @@ const prisma={user:{findUnique:async()=>null},supportCase:{findUnique:async()=>n
  }};
 mock('config/db',{prisma});mock('config/env',{env:{smtp:{host:''}}});
 mock('jobs/email.queue',{enqueueEmail:async()=>{}});
-mock('services/token.service',{generateAccessToken:()=> 'access',generateRefreshToken:()=> 'refresh',storeRefreshToken:async()=>{}});
+mock('config/redis',{redis:{}});
+mock('services/token.service',{createSession:async()=>({accessToken:'access',refreshToken:'refresh'})});
 mock('services/audit.service',{logAudit:async()=>{}});
 mock('middleware/auth',{authenticate:(_req,_res,next)=>next()});
 mock('services/support-context.service',{summarizeSupport:async()=>{assert(state.cases.length&&state.audits.length,'consent must be committed before summary processing');summaries++;return {text:'Summary',generated:false};},suggestSupportNote:async()=>null});

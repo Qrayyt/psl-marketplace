@@ -1,6 +1,8 @@
 import nodemailer from 'nodemailer';
 import { env } from '../config/env';
 
+const escapeName = (s:string) => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+
 const transporter = nodemailer.createTransport({
   host: env.smtp.host,
   port: env.smtp.port,
@@ -38,7 +40,7 @@ export function welcomeEmail(name: string): { subject: string; html: string } {
     subject: 'Добро пожаловать в PSL Marketplace!',
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2>Добро пожаловать, ${name}!</h2>
+        <h2>Добро пожаловать, ${escapeName(name)}!</h2>
         <p>Спасибо за регистрацию в PSL Marketplace.</p>
         <p>Теперь вы можете добавлять товары в избранное, оформлять заказы и отслеживать их статус.</p>
         <br>
@@ -54,7 +56,7 @@ export function resetPasswordEmail(name: string, resetLink: string): { subject: 
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <h2>Сброс пароля</h2>
-        <p>Здравствуйте, ${name}!</p>
+        <p>Здравствуйте, ${escapeName(name)}!</p>
         <p>Вы запросили сброс пароля. Нажмите на кнопку ниже:</p>
         <p style="text-align: center; margin: 30px 0;">
           <a href="${resetLink}" style="background: #000; color: #fff; padding: 12px 32px; text-decoration: none; border-radius: 16px; font-size: 16px;">
@@ -90,7 +92,7 @@ export function orderStatusEmail(
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <h2>Статус заказа обновлен</h2>
-        <p>Здравствуйте, ${name}!</p>
+        <p>Здравствуйте, ${escapeName(name)}!</p>
         <p>Статус вашего заказа <strong>${orderNumber}</strong> изменен на: <strong>${label}</strong></p>
         <br>
         <p>С уважением,<br>Команда PSL Marketplace</p>

@@ -1,3 +1,4 @@
+import { signedOut } from '../services/token.service';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
@@ -8,6 +9,8 @@ import { Role } from '@prisma/client';
 interface JwtPayload {
   userId: string;
   role: Role;
+  version?: number;
+  sid?: string;
 }
 
 declare global {
@@ -21,36 +24,41 @@ declare global {
   }
 }
 
-export function authenticate(req: Request, _res: Response, next: NextFunction) {
+async function resolveUser(req: Request) {
   const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) {
-    return next(new AppError('Authentication required', 401));
-  }
-
-  const token = header.slice(7);
+  if (!header?.startsWith('Bearer ')) return;
+  let payload: JwtPayload;
   try {
-    const payload = jwt.verify(token, env.jwt.accessSecret) as JwtPayload;
-    req.user = { id: payload.userId, role: payload.role };
-    next();
+    payload = jwt.verify(header.slice(7), env.jwt.accessSecret, { algorithms: ['HS256'] }) as JwtPayload;
   } catch {
-    next(new AppError('Invalid or expired token', 401));
+    return;
+  }
+  if (typeof payload?.userId !== 'string' || (await signedOut(payload.sid))) return;
+  const user = await prisma.user.findUnique({
+    where: { id: payload.userId },
+    select: { id: true, role: true, isBlocked: true, sessionVersion: true },
+  });
+  if (!user || user.isBlocked || user.sessionVersion !== (payload.version ?? 0)) return;
+  return { id: user.id, role: user.role };
+}
+
+export async function authenticate(req: Request, _res: Response, next: NextFunction) {
+  try {
+    req.user = await resolveUser(req);
+    if (!req.user) return next(new AppError('Войдите в аккаунт заново.', 401));
+    next();
+  } catch (error) {
+    next(error);
   }
 }
 
-export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) {
-    return next();
-  }
-
-  const token = header.slice(7);
+export async function optionalAuth(req: Request, _res: Response, next: NextFunction) {
   try {
-    const payload = jwt.verify(token, env.jwt.accessSecret) as JwtPayload;
-    req.user = { id: payload.userId, role: payload.role };
-  } catch {
-    // Token invalid — proceed without user
+    req.user = await resolveUser(req);
+    next();
+  } catch (error) {
+    next(error);
   }
-  next();
 }
 
 export function requireRole(...roles: Role[]) {
@@ -63,18 +71,4 @@ export function requireRole(...roles: Role[]) {
     }
     next();
   };
-}
-
-export async function checkBlocked(req: Request, _res: Response, next: NextFunction) {
-  if (!req.user) return next();
-
-  const user = await prisma.user.findUnique({
-    where: { id: req.user.id },
-    select: { isBlocked: true },
-  });
-
-  if (user?.isBlocked) {
-    return next(new AppError('Account is blocked', 403));
-  }
-  next();
 }

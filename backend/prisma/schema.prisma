@@ -44,6 +44,8 @@ model User {
   name          String
   phone         String?
   role          Role     @default(USER)
+  company       String?
+  sessionVersion Int @default(0) @map("session_version")
   isBlocked     Boolean  @default(false) @map("is_blocked")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
@@ -95,6 +97,7 @@ model Product {
   imageUrls    String[] @default([]) @map("image_urls")
   brand        String?
   catalogSlug  String?  @unique @map("catalog_slug")
+  catalogPosition Int? @map("catalog_position")
   sourceUrl    String?  @map("source_url")
   logoOnly     Boolean  @default(false) @map("logo_only")
   sku          String?  @map("sku")

@@ -13,9 +13,6 @@
   var pendingRefresh;
   var API_BASE = window.PSL_API_URL || '';
   var APP_BASE = new URL('../../', document.currentScript.src);
-  function demoUser(){
-    try{var login=sessionStorage.getItem('psl_demo_login');if(login!=='1'&&login!=='2')return null;return {id:'demo-'+login,name:login==='2'?'Администратор':'Тестовый пользователь',email:'',phone:'',role:login==='2'?'ADMIN':'USER',isDemo:true};}catch(e){return null;}
-  }
   function readAuth(key){try{return sessionStorage.getItem(key)||localStorage.getItem(key);}catch(e){return null;}}
   function authStore(){return sessionStorage.getItem('psl_access_token') ? sessionStorage : localStorage;}
   function safeReturn(value){
@@ -55,23 +52,11 @@
     baseUrl: API_BASE,
 
     safeReturn: safeReturn,
-    getDemoUser: demoUser,
-    startDemo: function(login){
-      if(login!=='1'&&login!=='2')throw Error('Неизвестный тестовый логин');
-      this.clearTokens();this.clearUser();sessionStorage.setItem('psl_demo_login',login);
-    },
-    demoDestination: function(login,target){
-      var url=new URL(safeReturn(target));
-      var isAdminPath=/^admin(?:\/|$)/.test(url.pathname.slice(APP_BASE.pathname.length));
-      if(login==='2')return isAdminPath?url.href:new URL('admin/',APP_BASE).href;
-      return isAdminPath?new URL('profile.html?view=overview',APP_BASE).href:url.href;
-    },
     authUrl: authUrl,
     redirectToAuth: function(mode,target){ location.assign(authUrl(mode,target)); },
-    getToken: function(){ return demoUser()?null:readAuth('psl_access_token'); },
-    getRefreshToken: function(){ return demoUser()?null:readAuth('psl_refresh_token'); },
+    getToken: function(){ return readAuth('psl_access_token'); },
+    getRefreshToken: function(){ return readAuth('psl_refresh_token'); },
     setTokens: function(access,refresh,remember){
-      sessionStorage.removeItem('psl_demo_login');
       var selected=typeof remember==='boolean'?(remember?localStorage:sessionStorage):authStore();
       var other=selected===localStorage?sessionStorage:localStorage;
       try{
@@ -83,21 +68,13 @@
     clearTokens: function(){
       [localStorage,sessionStorage].forEach(function(storage){storage.removeItem('psl_access_token');storage.removeItem('psl_refresh_token');});
     },
-    getUser: function(){if(demoUser())return demoUser();try{var raw=authStore().getItem('psl_user');return raw?JSON.parse(raw):null;}catch(e){return null;}},
-    setUser: function(user){if(demoUser())return;authStore().setItem('psl_user',JSON.stringify(user));},
+    getUser: function(){try{if(!this.getToken())return null;var raw=authStore().getItem('psl_user');var user=raw?JSON.parse(raw):null;return user?.isDemo?null:user;}catch(e){return null;}},
+    setUser: function(user){authStore().setItem('psl_user',JSON.stringify(user));},
     clearUser: function(){localStorage.removeItem('psl_user');sessionStorage.removeItem('psl_user');},
 
     // Авторизованный fetch
     fetch: function(path, options){
       options = options || {};
-      var demo=demoUser();
-      if(demo){
-        var method=(options.method || 'GET').toUpperCase(),data;
-        if(method==='GET' && path==='/api/auth/me')data=demo;
-        else if(method==='GET' && (path.startsWith('/api/orders') || path.startsWith('/api/addresses')))data=[];
-        else return Promise.resolve(new Response(JSON.stringify({success:false,error:{message:'Деморежим: серверные операции отключены.'}}),{status:403,headers:{'Content-Type':'application/json'}}));
-        return Promise.resolve(new Response(JSON.stringify({success:true,data:data}),{headers:{'Content-Type':'application/json'}}));
-      }
       var token = this.getToken();
       var userId = this.getUser()?.id;
       var headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
@@ -136,7 +113,13 @@
         body: JSON.stringify({ refreshToken: refreshToken })
       })
       .then(function(response){
-        if(!response.ok) throw new Error('Refresh failed');
+        if(!response.ok) {
+          if(response.status===401 && self.getRefreshToken()===refreshToken){
+            self.clearTokens();
+            self.clearUser();
+          }
+          throw new Error('Refresh failed');
+        }
         return response.json();
       })
       .then(function(data){
@@ -145,11 +128,7 @@
         return true;
       })
       .catch(function(){
-        if(self.getRefreshToken() === refreshToken){
-          self.clearTokens();
-          self.clearUser();
-        }
-        return false;
+        return Boolean(self.getRefreshToken() && self.getRefreshToken() !== refreshToken);
       })
       .finally(function(){ if(pendingRefresh === refresh) pendingRefresh = undefined; });
       return refresh.promise;
@@ -190,7 +169,6 @@
     },
 
     logout: function(){
-      if(demoUser()){sessionStorage.removeItem('psl_demo_login');return Promise.resolve();}
       var refreshToken = this.getRefreshToken();
       var self = this;
       return fetch(API_BASE + '/api/auth/logout', {
@@ -206,7 +184,7 @@
     },
 
     isLoggedIn: function(){
-      return !!demoUser() || !!this.getToken();
+      return !!this.getToken();
     }
   };
 })();
